@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Secure App</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; max-width: 500px; margin: auto; background-color: #f0f2f5; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 20px;}
+        h2 { text-align: center; color: #333; margin-top: 0; }
+        h3 { color: #555; border-bottom: 2px solid #eee; padding-bottom: 5px; }
+        
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #666; }
+        input { display: block; width: 100%; padding: 12px; box-sizing: border-box; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; }
+        input:focus { border-color: #007bff; outline: none; box-shadow: 0 0 0 2px rgba(0,123,255,0.25); }
+        
+        button { display: block; width: 100%; padding: 12px; margin-top: 10px; border-radius: 8px; border: none; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-primary:hover { background-color: #0056b3; }
+        
+        .btn-secondary { background-color: #6c757d; color: white; margin-top: 10px;}
+        .btn-secondary:hover { background-color: #5a6268; }
+
+        .btn-danger { background-color: #dc3545; color: white; margin-top: 20px;}
+        .btn-danger:hover { background-color: #a71d2a; }
+
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-success:hover { background-color: #1e7e34; }
+        
+        #output { padding: 15px; background: #222; color: #00ff66; min-height: 80px; font-family: 'Courier New', Courier, monospace; white-space: pre-wrap; word-wrap: break-word; border-radius: 8px; border: 1px solid #444; font-size: 14px; margin-top: 10px;}
+        
+        .hidden { display: none ; }
+        .badge { display: inline-block; padding: 3px 8px; font-size: 12px; font-weight: bold; border-radius: 10px; margin-left: 10px; text-transform: uppercase;}
+        .badge-admin { background-color: #ffc107; color: #333; }
+        .badge-user { background-color: #e2e6ea; color: #333; }
+
+        #admin-panel { border: 2px solid #ffc107; background-color: #fffdf5; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. AUTHENTICATION CARD (Shown when logged out) -->
+    <div id="unauthenticated-view" class="card">
+        <h2>Welcome to the App</h2>
+        <div class="form-group">
+            <label>Email Address</label>
+            <input type="text" id="email" placeholder="you@iith.ac.in" />
+        </div>
+        <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="password" placeholder="••••••••••••" />
+        </div>
+        <button class="btn-primary" onclick="signup()">1. Sign Up</button>
+        <button class="btn-secondary" onclick="login()">2. Log In</button>
+    </div>
+
+    <!-- 2. USER DASHBOARD CARD (Shown when logged in) -->
+    <div id="authenticated-view" class="card hidden">
+        <h2>Dashboard</h2>
+        <p>Logged in as: <strong id="user-display-email"></strong> <span id="user-role-badge"></span></p>
+        
+        <button class="btn-primary" onclick="getProfile()">Refresh My Profile Data</button>
+        
+        <!-- --- NEW: ADMIN PANEL (Only shown if user is admin) --- -->
+        <div id="admin-section" class="hidden" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid #eee;">
+            <div class="card" id="admin-panel">
+                <h3 style="color: #856404; border-color: #ffeeba">⚡ Admin Panel</h3>
+                <button class="btn-success" onclick="getAdminUsers()">View All System Users</button>
+            </div>
+        </div>
+        <!-- -------------------------------------------------- -->
+
+        <!-- --- NEW: LOGOUT BUTTON --- -->
+        <button class="btn-danger" onclick="logout()">Logout</button>
+        <!-- --------------------------- -->
+    </div>
+
+    <!-- CONSOLE OUTPUT CARD -->
+    <div class="card">
+        <h3>Server Response:</h3>
+        <div id="output">Waiting for action...</div>
+    </div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000";
+        let myToken = ""; // Store JWT in memory
+
+        // Helper to update the output box
+        function log(message, title = "") {
+            const outputBox = document.getElementById("output");
+            let text = "";
+            if (title) text += `--- ${title.toUpperCase()} ---\n`;
+            text += typeof message === 'object' ? JSON.stringify(message, null, 2) : message;
+            outputBox.innerText = text;
+        }
+
+        // Helper to handle switching views (logged in vs logged out)
+        function updateUIState(isAuthenticated, role = "user") {
+            const authView = document.getElementById("authenticated-view");
+            const unauthView = document.getElementById("unauthenticated-view");
+            const adminSection = document.getElementById("admin-section");
+            const roleBadge = document.getElementById("user-role-badge");
+
+            if (isAuthenticated) {
+                unauthView.style.display = 'none';
+                authView.style.display = 'block';
+                
+                // Update badge
+                roleBadge.innerText = role;
+                roleBadge.className = role === 'admin' ? 'badge badge-admin' : 'badge badge-user';
+
+                // Show Admin section if admin
+                if (role === 'admin') {
+                    adminSection.style.display = 'block';
+                } else {
+                    adminSection.style.display = 'none';
+                }
+            } else {
+                unauthView.style.display = 'block';
+                authView.style.display = 'none';
+                document.getElementById("email").value = "";
+                document.getElementById("password").value = "";
+                log("Waiting for action...", "Status");
+            }
+        }
+
+
+        async function signup() {
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+            if(!email || !password) return alert("Please enter email and password");
+            
+            try {
+                const response = await fetch(`${API_URL}/signup`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email: email, password: password })
+                });
+                const data = await response.json();
+                log(data, "Signup Result");
+                if(response.ok) alert("Signup successful! You can now log in.");
+            } catch (err) { log("Error connecting to server.", "Error"); }
+        }
+
+        async function login() {
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+            if(!email || !password) return alert("Please enter email and password");
+            
+            const formData = new URLSearchParams();
+            formData.append("username", email); 
+            formData.append("password", password);
+
+            try {
+                const response = await fetch(`${API_URL}/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body: formData
+                });
+                const data = await response.json();
+                
+                if (data.access_token) {
+                    myToken = data.access_token;
+                    document.getElementById("user-display-email").innerText = email;
+                    log("Login successful! Fetching profile...", "Status");
+                    
+                    // Immediately fetch profile to determine role and update UI
+                    await getProfile(); 
+                } else {
+                    log(data, "Login Failed");
+                    alert("Login failed: " + (data.detail || "Unknown error"));
+                }
+            } catch (err) { log("Error connecting to server.", "Error"); }
+        }
+
+        async function getProfile() {
+            if (!myToken) return;
+
+            try {
+                const response = await fetch(`${API_URL}/me`, {
+                    method: "GET",
+                    headers: { "Authorization": `Bearer ${myToken}` }
+                });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // Update UI based on the fetched profile (specifically the role)
+                    updateUIState(true, data.role);
+                    log(data, "My Profile Data");
+                } else {
+                    log(data, "Error Fetching Profile");
+                    if(response.status === 401) logout(); // Force logout if token is invalid/expired
+                }
+            } catch (err) { log("Error connecting to server.", "Error"); }
+        }
+
+        // --- NEW: LOGOUT FUNCTION ---
+        async function logout() {
+            if (!myToken) return;
+
+            try {
+                log("Attempting to blacklist token on server...", "Status");
+                // 1. Tell backend to blacklist this token
+                const response = await fetch(`${API_URL}/logout`, {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${myToken}` }
+                });
+                const data = await response.json();
+                log(data, "Server Logout Response");
+            } catch (err) {
+                console.error("Server logout failed", err);
+            } finally {
+                // 2. Always clear token from memory and reset UI locally, even if server call fails
+                myToken = "";
+                updateUIState(false);
+                setTimeout(() => alert("You have been logged out securely."), 100);
+            }
+        }
+        // -----------------------------
+
+        // --- NEW: ADMIN GET USERS FUNCTION ---
+        async function getAdminUsers() {
+            if (!myToken) return;
+
+            try {
+                log("Fetching all users (Admins Only)...", "Status");
+                const response = await fetch(`${API_URL}/admin/users`, {
+                    method: "GET",
+                    headers: { "Authorization": `Bearer ${myToken}` }
+                });
+                const data = await response.json();
+                log(data, "Admin: All Users");
+            } catch (err) { log("Error connecting to server.", "Error"); }
+        }
+        // -------------------------------------
+
+        // Initialize UI as logged out
+        updateUIState(false);
+    </script>
+</body>
+</html>
